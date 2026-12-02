@@ -11,8 +11,9 @@ API and the pre-built React frontend. Two users (the flatmates); LAN only.
   All data is plain JSON files in the app dir, written atomically
   (tmp + rename) and **git-ignored** — never commit or overwrite live data
   files (`draft.json`, `history.json`, `invoices.json`, `rent.json`,
-  `payments.json`, `settings.json`, `password.txt`, `backup-config.json`,
-  `reboot-config.json`, `temp-history.json`, `logs.json`).
+  `payments.json`, `settings.json`, `password.txt`, `api-keys.json`,
+  `backup-config.json`, `reboot-config.json`, `temp-history.json`,
+  `logs.json`).
 - **Frontend**: React 19 + Vite in `src/`, no chart/UI libraries — charts
   are hand-rolled SVG/divs, icons are `lucide-react@1.23` (check an icon
   exists before using it). `dist/` **is committed** on purpose (the Pi
@@ -27,7 +28,7 @@ API and the pre-built React frontend. Two users (the flatmates); LAN only.
 | Bill Splitter | `/billsplitter` (+`/flatmate1`, open `/flatmate2`) | `draft.json`, `history.json` | Monthly bills + extras split between two flatmates; PDF invoices; history with paid dates; standing-charges pre-fill after save |
 | Rent | `/rent` | `rent.json` | Tenancy details, per-period payment schedule, one invoice per period from History, PAID stamp with date |
 | Invoice generator | `/invoices` | `invoices.json` | One-off custom invoices, download-only (no history); bank details typed per invoice, cleared on download/reset |
-| Settings | `/settings` — General, Server (`?view=server`), Logs (`?view=logs`) views; old `/status` and `/logs` redirect to their views | `payments.json` (accounts key), `settings.json`, `password.txt`, `logs.json`, `temp-history.json`, configs | General: Flatmates card (panel-wide display names), display currency picker, shared bank accounts as cards, Custom hub card (hub name + pages grouped by app as glass sub-cards), change the shared password (`POST /api/password`, no old password needed). Server view: Pi stats + 4h temp graph, USB backup card, scheduled reboots. Logs view: server-written activity record (log-ins/log-outs incl. failed attempts and guest visits — each named with the page it happened on — saves, backups, reboots), retention setting + filters, coalesced repeat events |
+| Settings | `/settings` — General, Server (`?view=server`), Logs (`?view=logs`), API (`?view=api`) views; old `/status` and `/logs` redirect to their views | `payments.json` (accounts key), `settings.json`, `password.txt`, `logs.json`, `temp-history.json`, configs | General: Flatmates card (panel-wide display names), display currency picker, shared bank accounts as cards, Custom hub card (hub name + pages grouped by app as glass sub-cards), change the shared password (`POST /api/password`, no old password needed). Server view: Pi stats + 4h temp graph, USB backup card, scheduled reboots. API view: the keys for the public API (create/scope/toggle/revoke) plus its generated reference. Logs view: server-written activity record (log-ins/log-outs incl. failed attempts and guest visits — each named with the page it happened on — saves, backups, reboots), retention setting + filters, coalesced repeat events |
 
 Access model: the **custom hub** (`/hub`, always open, named in Settings)
 is the guest side; every other page is password-gated (`PasswordGate`,
@@ -93,6 +94,34 @@ change.
 - Status pills (`.status-pill*`) on the Backup/Reboot cards; `.sys-rows`
   for label/value overviews; `.rent-fields` two-up grids for date-heavy
   forms; `.history-grid` cards.
+
+## Public API (`/api/v1`)
+
+`api-router.js` is the outside door: one versioned surface over every app's
+data for other apps and scripts on the LAN. Everything under the bare
+`/api/*` stays the panel talking to itself on the same origin — the v1
+router is mounted last (just before the static serving) so an unknown path
+404s in its own JSON envelope instead of falling through to `index.html`.
+
+- **Envelope**: `{ ok: true, data }` / `{ ok: false, error: { code, message } }`
+  on every response, errors included. CORS is wide open (`*`) because auth
+  is a header, never a cookie.
+- **Auth**: `Authorization: Bearer fb_…` (also `X-API-Key`, `?api_key=`).
+  `api-keys.js` is the store — only a SHA-256 hash of each token is kept, so
+  a key is shown once at creation; usage counters flush lazily (a Pi's SD
+  card does not need a write per request) and a fixed per-minute window
+  rate limits per key.
+- **Scopes** are a hierarchy, `read < write < admin` (`scopeAllows`);
+  routes declare the minimum with `need('write')`. Settings writes, backups
+  and reboots are admin.
+- **Key management is NOT in the API**: `/api/apikeys` lives on the
+  password-gated panel side, so a key can never mint another key.
+- **`src/utils/apiCatalog.js` is the one source of truth** for the endpoint
+  list — the server serves it at `GET /api/v1` (no key needed) and
+  `ApiSection.jsx` renders it as the Settings reference. Add an endpoint to
+  the catalogue in the same change as the route, or the two drift.
+- API mutations go through `logEvent` named by the calling key, and
+  `api-keys.json` rides the USB backups (and restores) like the password.
 
 ## Server-side schedulers
 
