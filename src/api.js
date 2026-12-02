@@ -88,6 +88,15 @@ export const getLogs = () => panelRequest('/logs');
 export const updateLogsConfig = (config) => panelRequest('/logs/config', jsonBody('PUT', config));
 export const clearLogs = () => panelRequest('/logs', { method: 'DELETE' });
 
+// API keys (panel-level): the keys that open the public API at /api/v1.
+// Managed here on the password side only — a key can never mint another.
+// The full token comes back exactly once, from createApiKey.
+export const getApiKeys = () => panelRequest('/apikeys');
+export const createApiKey = (label, scope) => panelRequest('/apikeys', jsonBody('POST', { label, scope }));
+export const updateApiKey = (id, changes) =>
+  panelRequest(`/apikeys/${encodeURIComponent(id)}`, jsonBody('PATCH', changes));
+export const deleteApiKey = (id) => panelRequest(`/apikeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
 // Scheduled reboots (panel-level, like backups)
 export const getRebootStatus = () => panelRequest('/reboot/status');
 export const updateRebootConfig = (config) => panelRequest('/reboot/config', jsonBody('PUT', config));

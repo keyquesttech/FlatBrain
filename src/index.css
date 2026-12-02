@@ -3000,6 +3000,170 @@ input[type="checkbox"]:focus-visible {
   }
 }
 
+/* ---------- Settings → API ---------- */
+/* The API view: key cards, copyable connection details and the endpoint
+   reference. Paths and tokens get the pill background so they read as
+   literal strings to copy rather than prose — the typeface stays Archivo
+   like everywhere else. */
+
+.api-key-card.is-off {
+  opacity: 0.62;
+}
+
+.api-key-card .history-card-date code {
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+/* The scope picker sits in a value slot, so it needs a sane width of its
+   own rather than filling the whole row */
+.api-key-scope {
+  min-width: 150px;
+  max-width: 190px;
+  flex: 0 1 auto;
+}
+
+.api-scope-hint {
+  margin-top: -0.3rem;
+  color: var(--text-faint);
+}
+
+/* The one-time token panel: lime-edged so it reads as "act on this now",
+   and it disappears the moment the card is dismissed. */
+.api-fresh-key {
+  margin-top: 14px;
+  padding: 1rem 1.1rem 1.1rem;
+  border-color: rgba(212, 255, 63, 0.4);
+  background: rgba(212, 255, 63, 0.07);
+}
+
+.api-fresh-key .history-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--lime-soft);
+}
+
+.api-copy-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 0.85rem;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--pill-bg);
+}
+
+.api-copy-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* A curl line is long enough to deserve its own row on a phone */
+.api-copy-block.is-multiline {
+  flex-wrap: wrap;
+}
+
+.api-copy-btn {
+  flex: 0 0 auto;
+}
+
+.api-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.api-group-card {
+  padding: 1rem 1.1rem 1.1rem;
+  cursor: default;
+}
+
+.api-group-desc {
+  margin: 0.3rem 0 0.9rem;
+}
+
+.api-endpoint-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Method, path, scope and sentence on one line; the description takes the
+   slack so paths of different lengths still line up their badges. */
+.api-endpoint {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0.5rem 0;
+  border-bottom: 1px dashed var(--border-soft);
+  font-size: 0.82rem;
+}
+
+.api-endpoint:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.api-method {
+  flex: 0 0 56px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: right;
+  color: var(--text-faint);
+}
+
+.api-method-get { color: var(--blue-soft); }
+.api-method-post { color: var(--lime-soft); }
+.api-method-put,
+.api-method-patch { color: var(--amber-soft); }
+.api-method-delete { color: var(--pink-soft); }
+
+.api-path {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.api-scope-pill {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 0.62rem;
+}
+
+.api-scope-open {
+  border-color: rgba(95, 178, 255, 0.35);
+  background: rgba(95, 178, 255, 0.1);
+  color: var(--blue-soft);
+}
+
+.api-scope-write {
+  border-color: rgba(255, 200, 80, 0.35);
+  background: rgba(255, 200, 80, 0.1);
+  color: var(--amber-soft);
+}
+
+.api-scope-admin {
+  border-color: rgba(255, 95, 212, 0.4);
+  background: rgba(255, 95, 212, 0.1);
+  color: var(--pink-soft);
+}
+
+.api-endpoint-desc {
+  flex: 1 1 200px;
+  min-width: 140px;
+  font-size: 0.78rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -3267,5 +3431,36 @@ input[type="checkbox"]:focus-visible {
 
   .auth-wrap {
     margin-top: 8vh;
+  }
+
+  /* API view on a phone: the endpoint rows stack into method+path, then
+     scope, then the sentence — four columns never fit 360px. */
+  .api-endpoint {
+    flex-wrap: wrap;
+    gap: 6px 9px;
+  }
+
+  .api-method {
+    flex: 0 0 auto;
+    text-align: left;
+  }
+
+  .api-endpoint-desc {
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
+
+  .api-copy-block {
+    flex-wrap: wrap;
+  }
+
+  .api-copy-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .api-key-scope {
+    min-width: 130px;
+    max-width: 160px;
   }
 }

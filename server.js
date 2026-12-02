@@ -6,6 +6,10 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
 import { createBackupManager } from './backup.js';
+import { createApiKeyStore } from './api-keys.js';
+import { createApiRouter } from './api-router.js';
+import { API_SCOPES } from './src/utils/apiCatalog.js';
+import { DEFAULT_NAMES } from './src/utils/defaults.js';
 import { migrateHistoryKeys, migrateInvoiceKeys, migrateSettingsKeys } from './src/utils/legacyNames.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -181,11 +185,20 @@ app.delete('/api/logs', (req, res) => {
 // display names picked in Settings, read fresh so renames show up in new
 // lines. Unknown keys give no detail, so nothing a client sends can put
 // arbitrary text in the log.
+// The flatmate display names out of a settings document, server-side —
+// panelSettings.js does the same for the browser, but it keeps the current
+// names in module state that only the client ever fills.
+function flatmateNamesFromSettings(s) {
+  return {
+    flatmate1: (typeof s?.names?.flatmate1 === 'string' && s.names.flatmate1.trim()) || DEFAULT_NAMES.flatmate1,
+    flatmate2: (typeof s?.names?.flatmate2 === 'string' && s.names.flatmate2.trim()) || DEFAULT_NAMES.flatmate2
+  };
+}
+
 function pageDisplayName(key) {
   if (typeof key !== 'string') return null;
   const s = readJSON(SETTINGS_FILE, defaultSettings);
-  const name1 = (typeof s?.names?.flatmate1 === 'string' && s.names.flatmate1.trim()) || 'Flatmate 1';
-  const name2 = (typeof s?.names?.flatmate2 === 'string' && s.names.flatmate2.trim()) || 'Flatmate 2';
+  const { flatmate1: name1, flatmate2: name2 } = flatmateNamesFromSettings(s);
   const hub = (typeof s?.hub?.name === 'string' && s.hub.name.trim()) || 'FlatBrain';
   const names = {
     dashboard: 'Dashboard',
@@ -249,6 +262,55 @@ app.post('/api/password', (req, res) => {
   }
   logEvent('Settings', 'Password changed');
   res.json({ success: true });
+});
+
+// ---- API keys (Settings → API) ----
+// The keys that open the public API at /api/v1. Managed from the panel like
+// the password: these routes sit on the same LAN-only, password-gated side
+// as the rest of /api, so they are NOT themselves key-authenticated — a key
+// can never mint another key.
+const API_KEYS_FILE = path.join(__dirname, 'api-keys.json');
+const apiKeyStore = createApiKeyStore({ file: API_KEYS_FILE, readJSON, writeJSON });
+const API_SCOPE_VALUES = API_SCOPES.map((s) => s.value);
+
+app.get('/api/apikeys', (req, res) => {
+  res.json({ keys: apiKeyStore.list(), limitPerMinute: apiKeyStore.limitPerMinute });
+});
+
+// The one and only time the full token exists outside the caller's hands:
+// only its SHA-256 hash is stored, so a lost key is replaced, never recovered.
+app.post('/api/apikeys', (req, res) => {
+  const { label, scope } = req.body || {};
+  if (typeof label !== 'string' || !label.trim()) {
+    return res.status(400).json({ success: false, error: 'Give the key a label.' });
+  }
+  if (!API_SCOPE_VALUES.includes(scope)) {
+    return res.status(400).json({ success: false, error: `Scope must be one of ${API_SCOPE_VALUES.join(', ')}.` });
+  }
+  const created = apiKeyStore.create({ label, scope });
+  logEvent('API', 'Key created', `${created.key.label} (${scope})`);
+  res.status(201).json({ success: true, ...created });
+});
+
+app.patch('/api/apikeys/:id', (req, res) => {
+  const body = req.body;
+  if (!isPlainObject(body)) {
+    return res.status(400).json({ success: false, error: 'Changes must be an object' });
+  }
+  if (body.scope !== undefined && !API_SCOPE_VALUES.includes(body.scope)) {
+    return res.status(400).json({ success: false, error: `Scope must be one of ${API_SCOPE_VALUES.join(', ')}.` });
+  }
+  const updated = apiKeyStore.update(req.params.id, body);
+  if (!updated) return res.status(404).json({ success: false, error: 'No key with that id' });
+  logEvent('API', body.enabled === false ? 'Key turned off' : body.enabled === true ? 'Key turned on' : 'Key updated', updated.label);
+  res.json({ success: true, key: updated });
+});
+
+app.delete('/api/apikeys/:id', (req, res) => {
+  const gone = apiKeyStore.remove(req.params.id);
+  if (!gone) return res.status(404).json({ success: false, error: 'No key with that id' });
+  logEvent('API', 'Key revoked', gone.label);
+  res.json({ success: true, keys: apiKeyStore.list() });
 });
 
 app.get('/api/draft', (req, res) => {
@@ -831,9 +893,9 @@ function lanAddresses() {
 // temperature history is deliberately NOT in here: it only gains a point a
 // minute, so the page fetches /api/system/temp-history on its own slower
 // cadence instead of shipping ~240 points with every fast poll.
-app.get('/api/system/stats', async (req, res) => {
+async function buildSystemStats() {
   const freqRaw = readSysFile('/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq');
-  res.json({
+  return {
     hostname: os.hostname(),
     addresses: lanAddresses(),
     // device-tree strings are NUL-terminated; strip that before serving
@@ -852,12 +914,53 @@ app.get('/api/system/stats', async (req, res) => {
     memory: memInfo(),
     disk: diskInfo(),
     throttled: await readThrottled()
-  });
+  };
+}
+
+app.get('/api/system/stats', async (req, res) => {
+  res.json(await buildSystemStats());
 });
 
 app.get('/api/system/temp-history', (req, res) => {
   res.json({ history: tempHistory });
 });
+
+// ---- The public API (/api/v1, see api-router.js) ----
+// Everything above is the panel talking to itself on the same origin. This
+// is the door other apps come through: one versioned surface over every
+// app's data, authenticated per request with a key from Settings → API.
+// Mounted last so it can 404 in its own JSON envelope instead of falling
+// through to the React app's index.html.
+app.use('/api/v1', createApiRouter({
+  store: apiKeyStore,
+  readJSON,
+  writeJSON,
+  logEvent,
+  files: {
+    draft: DRAFT_FILE,
+    history: HISTORY_FILE,
+    rent: RENT_FILE,
+    invoices: INVOICES_FILE,
+    payments: PAYMENTS_FILE,
+    settings: SETTINGS_FILE,
+    logs: LOGS_FILE
+  },
+  defaults: {
+    draft: defaultDraft,
+    rent: defaultRent,
+    invoices: defaultInvoicesDoc,
+    payments: defaultPayments,
+    settings: defaultSettings
+  },
+  readLogs,
+  pruneEvents,
+  backup,
+  readRebootConfig,
+  performReboot,
+  buildSystemStats,
+  getTempHistory: () => tempHistory,
+  flatmateNamesFromSettings
+}));
 
 // Serve the built React app. Vite fingerprints everything under /assets, so
 // those files can be cached forever; everything else revalidates.

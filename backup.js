@@ -14,12 +14,12 @@ import { migrateHistoryKeys, migrateInvoiceKeys, migrateSettingsKeys } from './s
 // schedule survives an SD-card death, but it is NOT restored (see
 // RESTORE_FILES): it records which stick is the current backup target, and
 // an old copy could silently point automatic backups at a retired drive.
-const DATA_FILES = ['draft.json', 'history.json', 'invoices.json', 'rent.json', 'payments.json', 'settings.json', 'password.txt', 'backup-config.json', 'reboot-config.json', 'temp-history.json', 'logs.json'];
-// What a restore puts back: the apps' data, the password and the activity
-// log. Device-side state (backup target, reboot schedule, rolling temp
+const DATA_FILES = ['draft.json', 'history.json', 'invoices.json', 'rent.json', 'payments.json', 'settings.json', 'password.txt', 'api-keys.json', 'backup-config.json', 'reboot-config.json', 'temp-history.json', 'logs.json'];
+// What a restore puts back: the apps' data, the password, the API keys and
+// the activity log. Device-side state (backup target, reboot schedule, rolling temp
 // history) is backed up for reference but stays out of restores — see the
 // backup-config note above.
-const RESTORE_FILES = ['draft.json', 'history.json', 'invoices.json', 'rent.json', 'payments.json', 'settings.json', 'password.txt', 'logs.json'];
+const RESTORE_FILES = ['draft.json', 'history.json', 'invoices.json', 'rent.json', 'payments.json', 'settings.json', 'password.txt', 'api-keys.json', 'logs.json'];
 const BACKUP_DIR_NAME = 'FlatBrainBackups';
 // Sticks used before the FlatBrain rename carry this folder; backupRoot
 // renames it in place the first time it's seen.
@@ -304,6 +304,7 @@ export function createBackupManager(baseDir, onEvent = () => {}) {
         const isObj = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
         const ok = file === 'history.json' ? Array.isArray(parsed)
           : file === 'logs.json' ? isObj && Array.isArray(parsed.events)
+          : file === 'api-keys.json' ? isObj && Array.isArray(parsed.keys)
           : isObj;
         if (!ok) throw new Error(`${file} in this backup has the wrong shape — not restoring anything`);
         // Backups made before the person-key rename restore already

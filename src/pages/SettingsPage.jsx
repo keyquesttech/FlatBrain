@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Coins, Eye, EyeOff, KeyRound, Landmark, LayoutGrid, Pencil, Save, Trash2, Users } from 'lucide-react';
 import Navigation from '../components/Navigation';
+import ApiSection from '../components/ApiSection';
 import CollapsibleCard from '../components/CollapsibleCard';
 import LogsSection from '../components/LogsSection';
 import SelectMenu from '../components/SelectMenu';
@@ -80,14 +81,15 @@ function PasswordField({ label, value, onChange, autoComplete }) {
   );
 }
 
-// Settings: the whole panel's controls in three views. General is the
+// Settings: the whole panel's controls in four views. General is the
 // flat's shared information — who lives here, the currency, the bank
 // accounts, the hub and the password. Server is the Pi itself (live
-// stats, USB backups, scheduled reboots) and Logs is the activity record;
-// /status and /logs from the standalone-app days land on those views.
+// stats, USB backups, scheduled reboots), Logs is the activity record and
+// API holds the keys to the public API plus its reference; /status and
+// /logs from the standalone-app days land on those views.
 export default function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const view = ['server', 'logs'].includes(searchParams.get('view')) ? searchParams.get('view') : 'general';
+  const view = ['server', 'logs', 'api'].includes(searchParams.get('view')) ? searchParams.get('view') : 'general';
   const setView = (v) => setSearchParams(v === 'general' ? {} : { view: v });
   const [doc, setDoc] = useState(null);
   const [saveError, setSaveError] = useState(false);
@@ -252,12 +254,14 @@ export default function SettingsPage() {
         customTabs={[
           { id: 'general', label: 'General', active: view === 'general', onClick: () => setView('general') },
           { id: 'server', label: 'Server', active: view === 'server', onClick: () => setView('server') },
-          { id: 'logs', label: 'Logs', active: view === 'logs', onClick: () => setView('logs') }
+          { id: 'logs', label: 'Logs', active: view === 'logs', onClick: () => setView('logs') },
+          { id: 'api', label: 'API', active: view === 'api', onClick: () => setView('api') }
         ]}
       />
 
       {view === 'server' && <ServerStatusSection />}
       {view === 'logs' && <LogsSection />}
+      {view === 'api' && <ApiSection />}
 
       {view === 'general' && (
       <div className="form-card-stack">

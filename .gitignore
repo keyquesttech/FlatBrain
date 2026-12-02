@@ -25,6 +25,7 @@ rent.json
 payments.json
 settings.json
 password.txt
+api-keys.json
 backup-config.json
 reboot-config.json
 temp-history.json
